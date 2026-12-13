@@ -10,6 +10,7 @@ To click the links below, please visit [Github](https://github.com/openai/chz).
 
 Overview:
 - [Quickstart](docs/01_quickstart.md)
+- [Worked example: configure a next-word prediction experiment](examples/next_word/README.md)
 - [Declarative object model](docs/02_object_model.md)
 - [Immutability](docs/02_object_model.md#immutability)
 - [Validation](docs/03_validation.md)
