@@ -1,0 +1,5 @@
+turn left then stop
+turn left then wait
+move right then stop
+move right then wait
+walk slowly then stop
