@@ -1032,7 +1032,6 @@ def _construct_unspecified_param(
         )
         all_params.update(sub_all_params)
         used_args.update(sub_used_args)  # TODO: should this be gated by use?
-        meta_factory_value.update(sub_meta_factory_value)
 
         if isinstance(value_mapping, ConstructionIssue):
             if param_path == "" and param.default is None:
@@ -1043,8 +1042,10 @@ def _construct_unspecified_param(
         else:
             thunk = value_mapping[param_path]
             assert isinstance(thunk, Thunk)
-            # Only do this if we have subcomponents specified (including wildcards)
-            if thunk.kwargs:
+            # Only do this if we have subcomponents specified (including wildcards).
+            # If we have a default and no user-provided args were consumed, prefer the default.
+            if thunk.kwargs and (sub_used_args or param.default is None):
+                meta_factory_value.update(sub_meta_factory_value)
                 meta_factory_value[param_path] = factory
                 missing_params.extend(sub_missing_params)
                 return value_mapping
@@ -1069,6 +1070,7 @@ def _construct_unspecified_param(
                 )
             ):
                 assert not sub_missing_params
+                meta_factory_value.update(sub_meta_factory_value)
                 meta_factory_value[param_path] = factory
                 return value_mapping
 

@@ -479,6 +479,65 @@ def test_nested_construction_with_default_factory():
     )
 
 
+def test_defaults_preserved_when_unspecified_factory_has_trivially_constructible_child():
+    @chz.chz
+    class TokenizerConfig:
+        pass
+
+    @chz.chz
+    class KimiTokenizerConfig(TokenizerConfig):
+        pass
+
+    @chz.chz
+    class RendererConfig:
+        encoder: TokenizerConfig
+
+    @chz.chz
+    class KimiRendererConfig(RendererConfig):
+        encoder: TokenizerConfig = KimiTokenizerConfig()
+
+    @chz.chz
+    class RequiredRendererConfig:
+        encoder: TokenizerConfig
+        name: str
+
+    @chz.chz
+    class KimiRequiredRendererConfig(RequiredRendererConfig):
+        encoder: TokenizerConfig = KimiTokenizerConfig()
+        name: str = "kimi"
+
+    @chz.chz
+    class Config:
+        subclass_default: RendererConfig = KimiRendererConfig()
+        factory_default: RendererConfig = chz.field(default_factory=KimiRendererConfig)
+        optional_default: RendererConfig | None = None
+        required_sibling_default: RequiredRendererConfig = KimiRequiredRendererConfig()
+
+    cfg = chz.Blueprint(Config).make()
+    assert type(cfg.subclass_default) is KimiRendererConfig
+    assert type(cfg.subclass_default.encoder) is KimiTokenizerConfig
+    assert type(cfg.factory_default) is KimiRendererConfig
+    assert cfg.optional_default is None
+    assert cfg.required_sibling_default == KimiRequiredRendererConfig()
+    assert "(meta_factory)" not in chz.Blueprint(Config).get_help()
+
+    # Explicit subparam overrides still construct via the unspecified factory.
+    overridden = (
+        chz.Blueprint(Config).apply({"subclass_default.encoder": KimiTokenizerConfig}).make()
+    )
+    assert type(overridden.subclass_default) is RendererConfig
+    assert type(overridden.subclass_default.encoder) is KimiTokenizerConfig
+
+    # Without a default, trivially constructible nested fields still auto-construct.
+    @chz.chz
+    class NoDefaultConfig:
+        renderer: RendererConfig
+
+    assert chz.Blueprint(NoDefaultConfig).make() == NoDefaultConfig(
+        renderer=RendererConfig(encoder=TokenizerConfig())
+    )
+
+
 def test_help():
     assert (
         chz.Blueprint(Experiment).get_help()
