@@ -1329,3 +1329,59 @@ def test_int_dict_keys():
     )
     assert a.int_keyed == {1: "one", 2: "two"}
     assert a.str_keyed == {"a": "ay", "b": "bee"}
+
+
+def test_chz_class_values():
+    from chz.data_model import pretty_format
+
+    @chz.chz
+    class Base:
+        x: int = 1
+
+    @chz.chz
+    class Sub(Base):
+        pass
+
+    @chz.chz
+    class Holder:
+        cls: type[Base]
+        items: list[type[Base]] = chz.field(default_factory=lambda: [Sub])
+        mapping: dict[str, type[Base]] = chz.field(default_factory=lambda: {"k": Sub})
+
+    holder = Holder(cls=Sub)
+
+    assert pretty_format(Sub, colored=False) == repr(Sub)
+    assert pretty_format([Sub], colored=False) == repr([Sub])
+    assert pretty_format({"k": Sub}, colored=False) == repr({"k": Sub})
+    assert f"cls={Sub!r}," in pretty_format(holder, colored=False)
+
+    assert chz.asdict(holder) == {"cls": Sub, "items": [Sub], "mapping": {"k": Sub}}
+    with pytest.raises(RuntimeError, match="is not a chz object"):
+        chz.asdict(Sub)
+
+    with pytest.raises(ValueError, match="is not a chz object"):
+        chz.replace(Sub, x=2)
+
+    assert list(chz.traverse(holder)) == [
+        ("", holder),
+        ("cls", Sub),
+        ("items", [Sub]),
+        ("items.0", Sub),
+        ("mapping", {"k": Sub}),
+        ("mapping.k", Sub),
+    ]
+    with pytest.raises(AssertionError):
+        list(chz.traverse(Sub))
+
+    bp_values = chz.beta_to_blueprint_values(holder)
+    assert bp_values == {"cls": Sub, "items": [Sub], "mapping": {"k": Sub}}
+    assert chz.Blueprint(Holder).apply(bp_values).make() == holder
+
+    @chz.chz
+    class Mixed:
+        items: list[type[Base] | Base]
+
+    mixed = Mixed(items=[Sub, Sub(x=2)])
+    mixed_values = chz.beta_to_blueprint_values(mixed)
+    assert mixed_values == {"items.0": Sub, "items.1": Sub, "items.1.x": 2}
+    assert chz.Blueprint(Mixed).apply(mixed_values).make() == mixed
