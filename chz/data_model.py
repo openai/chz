@@ -231,7 +231,7 @@ def pretty_format(obj: Any, colored: bool = True) -> str:
     space = " " * 4
 
     if isinstance(obj, (list, tuple)):
-        if not obj or all(not is_chz(x) for x in obj):
+        if not obj or all(not _is_chz_instance(x) for x in obj):
             return repr(obj)
 
         a, b = ("[", "]") if isinstance(obj, list) else ("(", ")")
@@ -240,7 +240,7 @@ def pretty_format(obj: Any, colored: bool = True) -> str:
         return f"{a}\n{space}{items_str},\n{b}"
 
     if isinstance(obj, dict):
-        if not obj or all(not is_chz(x) for x in obj.values()):
+        if not obj or all(not _is_chz_instance(x) for x in obj.values()):
             return repr(obj)
 
         items = []
@@ -251,7 +251,7 @@ def pretty_format(obj: Any, colored: bool = True) -> str:
         items_str = f",\n{space}".join(items)
         return f"{{\n{space}{items_str},\n}}"
 
-    if not is_chz(obj):
+    if not _is_chz_instance(obj):
         return repr(obj)
 
     cls_name = obj.__class__.__qualname__
@@ -523,6 +523,10 @@ def is_chz(c: object) -> bool:
     return hasattr(c, "__chz_fields__")
 
 
+def _is_chz_instance(c: object) -> bool:
+    return not isinstance(c, type) and hasattr(c, "__chz_fields__")
+
+
 # ==============================
 # __chz_fields__
 # ==============================
@@ -554,10 +558,10 @@ def replace(obj: _T, /, **changes) -> _T:
     This just constructs a new object, so for example, the generated `__init__` gets run and
     validation will work exactly as if you manually constructed the new object.
     """
-    if not hasattr(obj, "__chz_fields__"):
+    if not _is_chz_instance(obj):
         raise ValueError(f"{obj} is not a chz object")
 
-    for field in obj.__chz_fields__.values():
+    for field in chz_fields(obj).values():
         if field.logical_name not in changes:
             changes[field.logical_name] = getattr(obj, field.x_name)
     return obj.__class__(**changes)
@@ -592,7 +596,7 @@ def asdict(
     exclude_set = set(exclude) if exclude is not None else None
 
     def inner(x: Any, current_exclude: Collection[str] | None = None):
-        if hasattr(x, "__chz_fields__"):
+        if _is_chz_instance(x):
             result = {
                 k: inner(getattr(x, k))
                 for k in x.__chz_fields__
@@ -612,7 +616,7 @@ def asdict(
         else:
             return copy.deepcopy(x)
 
-    if not hasattr(obj, "__chz_fields__"):
+    if not _is_chz_instance(obj):
         raise RuntimeError(f"{obj} is not a chz object")
 
     result = inner(obj, exclude_set)
@@ -622,7 +626,7 @@ def asdict(
 
 def traverse(obj: Any, obj_path: str = "") -> Iterable[tuple[str, Any]]:
     """Traverses the chz object and yields (path, value) pairs for all sub attributes recursively."""
-    assert is_chz(obj)
+    assert _is_chz_instance(obj)
 
     yield obj_path, obj
 
@@ -632,17 +636,17 @@ def traverse(obj: Any, obj_path: str = "") -> Iterable[tuple[str, Any]]:
 
         yield field_path, value
 
-        if is_chz(value):
+        if _is_chz_instance(value):
             yield from traverse(value, field_path)
         if isinstance(value, Mapping):
             for k, v in value.items():
-                if is_chz(v):
+                if _is_chz_instance(v):
                     yield from traverse(v, f"{field_path}.{k}")
                 else:
                     yield f"{field_path}.{k}", v
         elif isinstance(value, (list, tuple)):
             for i, v in enumerate(value):
-                if is_chz(v):
+                if _is_chz_instance(v):
                     yield from traverse(v, f"{field_path}.{i}")
                 else:
                     yield f"{field_path}.{i}", v
@@ -684,7 +688,7 @@ def beta_to_blueprint_values(obj, skip_defaults: bool = False) -> Any:
         return parent + "." + child
 
     def inner(obj: Any, path: str):
-        if hasattr(obj, "__chz_fields__"):
+        if _is_chz_instance(obj):
             for field_name, field_info in obj.__chz_fields__.items():
                 value = getattr(obj, field_info.x_name)
                 if skip_defaults and field_info._default == value:
@@ -702,14 +706,14 @@ def beta_to_blueprint_values(obj, skip_defaults: bool = False) -> Any:
         elif (
             isinstance(obj, dict)
             and all(isinstance(k, str) for k in obj.keys())
-            and any(is_chz(v) for v in obj.values())
+            and any(_is_chz_instance(v) for v in obj.values())
         ):
             for k, v in obj.items():
                 param_path = join_arg_path(path, k)
                 blueprint_values[param_path] = type(v)  # may be overridden if not needed
                 inner(v, param_path)
 
-        elif isinstance(obj, (list, tuple)) and any(is_chz(v) for v in obj):
+        elif isinstance(obj, (list, tuple)) and any(_is_chz_instance(v) for v in obj):
             for i, v in enumerate(obj):
                 param_path = join_arg_path(path, str(i))
                 blueprint_values[param_path] = type(v)  # may be overridden if not needed

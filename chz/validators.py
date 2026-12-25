@@ -152,7 +152,7 @@ def check_field_consistency_in_tree(obj: Any, fields: set[str], regex_root: str 
     )
 
     def inner(obj: Any, obj_path: str):
-        assert chz.is_chz(obj)
+        assert chz.is_chz(obj) and not isinstance(obj, type)
 
         for f in obj.__chz_fields__.values():
             value = getattr(obj, f.logical_name)
@@ -161,15 +161,15 @@ def check_field_consistency_in_tree(obj: Any, fields: set[str], regex_root: str 
             if f.logical_name in fields and regex_match:
                 values[(regex_match.group(), f.logical_name)][value].append(field_path)
 
-            if chz.is_chz(value):
+            if chz.is_chz(value) and not isinstance(value, type):
                 inner(value, field_path)
             if isinstance(value, collections.abc.Mapping):
                 for k, v in value.items():
-                    if chz.is_chz(v):
+                    if chz.is_chz(v) and not isinstance(v, type):
                         inner(v, f"{field_path}.{k}")
             elif isinstance(value, collections.abc.Sequence):
                 for i, v in enumerate(value):
-                    if chz.is_chz(v):
+                    if chz.is_chz(v) and not isinstance(v, type):
                         inner(v, f"{field_path}.{i}")
 
     inner(obj, "")

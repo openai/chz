@@ -419,6 +419,25 @@ Field 'const' has inconsistent values in object tree:
         D(const=1, e=E(seq=[F(const=3), F(const=4)]))
 
 
+def test_validate_field_consistency_ignores_chz_classes():
+    @chz.chz
+    class Item:
+        const: int = 1
+
+    @chz.chz
+    class Root:
+        cls: type[Item]
+        items: list[type[Item]]
+        mapping: dict[str, type[Item]]
+        child: Item = Item(const=1)
+
+        @chz.validate
+        def field_consistency(self):
+            chz.validators.check_field_consistency_in_tree(self, {"const"})
+
+    Root(cls=Item, items=[Item], mapping={"a": Item})
+
+
 def test_is_override_catches_non_overriding() -> None:
     @chz.chz
     class HasBase:
