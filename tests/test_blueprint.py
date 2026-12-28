@@ -1,3 +1,5 @@
+import typing
+
 import pytest
 
 import chz
@@ -575,6 +577,51 @@ def test_blueprint_unpack_kwargs():
         MissingBlueprintArg, match=r"Missing required arguments for parameter\(s\): b"
     ):
         chz.Blueprint(foo).apply({"a": 1}).make()
+
+
+@pytest.mark.parametrize("postponed", [False, True], ids=["evaluated", "postponed"])
+@pytest.mark.parametrize("via_unpack", [True, False], ids=["unpack", "typed-dict"])
+def test_blueprint_unpack_kwargs_optional_keys(postponed, via_unpack):
+    if postponed:
+        required = "typing.Required[int]"
+        optional = 'typing.Annotated[typing.NotRequired[list[typing.Annotated[int, "item"]]], "key"]'
+    else:
+        required = typing.Required[int]
+        optional = typing.Annotated[
+            typing.NotRequired[list[typing.Annotated[int, "item"]]], "key"
+        ]
+
+    class Base(typing.TypedDict):
+        name: str
+        offsets: optional
+
+    class Args(Base, total=False):
+        count: required
+        comment: str
+
+    def build(**kwargs: typing.Unpack[Args]) -> Args:
+        return kwargs
+
+    target = build if via_unpack else Args
+    assert chz.Blueprint(target).apply_from_argv(["name=demo", "count=3"]).make() == {
+        "name": "demo",
+        "count": 3,
+    }
+    assert chz.Blueprint(target).apply_from_argv(
+        ["name=demo", "count=3", "comment=hello", "offsets=1,2"]
+    ).make() == {"name": "demo", "count": 3, "comment": "hello", "offsets": [1, 2]}
+    with pytest.raises(MissingBlueprintArg, match=r"parameter\(s\): count$"):
+        chz.Blueprint(target).apply({"name": "demo"}).make()
+
+
+def test_blueprint_unpack_kwargs_all_optional():
+    class Args(typing.TypedDict, total=False):
+        count: int
+
+    def build(**kwargs: typing.Unpack[Args]) -> Args:
+        return kwargs
+
+    assert chz.Blueprint(build).make() == {}
 
 
 def test_blueprint_castable_but_subpaths():

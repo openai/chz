@@ -704,8 +704,20 @@ def _collect_params_from_typed_dict(
     obj_origin = getattr(obj, "__origin__", obj)
     params = []
     variadic_types = []
-    for key, annotation in typing.get_type_hints(obj_origin).items():
-        required = key in obj_origin.__required_keys__
+    for key, hint in typing.get_type_hints(obj_origin, include_extras=True).items():
+        # The TypedDict key sets may miss qualifiers in postponed annotations.
+        qualifier = hint
+        while typing.get_origin(qualifier) is typing.Annotated:
+            qualifier = typing.get_args(qualifier)[0]
+        origin = typing.get_origin(qualifier)
+        if origin is typing.Required:
+            required = True
+        elif origin is typing.NotRequired:
+            required = False
+        else:
+            required = key in obj_origin.__required_keys__
+        # Strip metadata as get_type_hints() normally would, without evaluating the hints twice.
+        annotation = typing._strip_annotations(hint)  # type: ignore[attr-defined]
 
         params.append(
             _Param(
@@ -800,19 +812,10 @@ def _collect_params_from_callable(
                     return ConstructionIssue(
                         f"Cannot collect parameters from {obj.__name__}, expected Unpack[TypedDict], not {param_annot}"
                     )
-                for key, annotation in typing.get_type_hints(param_annot.__args__[0]).items():
-                    # TODO: handle total=False and PEP 655
-                    params.append(
-                        _Param(
-                            name=key,
-                            type=annotation,
-                            meta_factory=chz.factories.standard(annotation=annotation),
-                            default=None,
-                            doc="",
-                            blueprint_cast=None,
-                            metadata={},
-                        )
-                    )
+                unpacked_params, _, _ = _collect_params_from_typed_dict(
+                    param_annot.__args__[0], obj_path, arg_map
+                )
+                params.extend(unpacked_params)
             else:
                 if elements is None:
                     elements = _get_variadic_elements(obj_path, arg_map)
