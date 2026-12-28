@@ -114,7 +114,8 @@ def test_munger_x_type():
     with pytest.raises(TypeError, match="Expected X_b to be str, got int"):
         B(b=0)
 
-    B(b="0")  # TODO: this could raise
+    with pytest.raises(TypeError, match="Expected b to be int, got str"):
+        B(b="0")
 
     @chz.chz(typecheck=True)
     class C:

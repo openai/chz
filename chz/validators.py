@@ -49,8 +49,10 @@ def typecheck(self: Any, attr: str) -> None:
     """A fancy type check based on the annotated type of the field."""
 
     field = self.__chz_fields__[attr.removeprefix("X_")]
-    typ = field.x_type
+    _typecheck_value(self, attr, field.x_type)
 
+
+def _typecheck_value(self: Any, attr: str, typ: Any) -> None:
     value = getattr(self, attr)
 
     if not is_subtype_instance(value, typ):
@@ -139,7 +141,9 @@ def const_default(self: Any, attr: str) -> None:
 def _decorator_typecheck(self: Any) -> None:
     for field in self.__chz_fields__.values():
         typecheck(self, field.x_name)
-        # TODO: typecheck(self, field.logical_name)
+    for field in self.__chz_fields__.values():
+        if field._munger is not None:
+            _typecheck_value(self, field.logical_name, field.final_type)
 
 
 def check_field_consistency_in_tree(obj: Any, fields: set[str], regex_root: str = "") -> None:
