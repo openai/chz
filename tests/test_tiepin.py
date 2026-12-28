@@ -148,6 +148,34 @@ def test_is_subtype_instance_any():
         assert not is_subtype_instance(1, Mock)
 
 
+@pytest.mark.parametrize(
+    "value, annotation, expected",
+    [
+        ([1, 2], typing.Annotated[list[int], "values"], True),
+        (["2"], typing.Annotated[list[int], "values"], False),
+        ("text", typing.Annotated[int | str, "union"], True),
+        (None, typing.Annotated[typing.Any, "any"], True),
+        ({"items": [1]}, dict[str, typing.Annotated[list[int], "nested"]], True),
+        ({"items": ["1"]}, dict[str, typing.Annotated[list[int], "nested"]], False),
+    ],
+    ids=["list", "wrong-item", "union", "any", "nested", "nested-wrong-item"],
+)
+def test_is_subtype_instance_annotated(value, annotation, expected):
+    assert is_subtype_instance(value, annotation) is expected
+
+
+def test_annotated_typecheck_config():
+    import chz
+
+    @chz.chz(typecheck=True)
+    class Config:
+        values: typing.Annotated[list[int], "values"]
+
+    assert Config(values=[1, 2]).values == [1, 2]
+    with pytest.raises(TypeError, match=r"Expected X_values"):
+        Config(values=["2"])
+
+
 def test_is_subtype_instance_list_abc():
     T = typing.TypeVar("T")
 
@@ -879,6 +907,20 @@ def test_is_subtype():
     assert is_subtype(typing.Callable[[int | None], None], typing.Callable[[int], None])
     assert not is_subtype(typing.Callable[[int], None], typing.Callable[[int | None], None])
     assert not is_subtype(typing.Callable[[int], None], typing.Callable[[str], None])
+
+
+@pytest.mark.parametrize(
+    "left, right, expected",
+    [
+        (typing.Annotated[list[int], "values"], list[int], True),
+        (list[int], typing.Annotated[list[int], "values"], True),
+        (typing.Annotated[list[int], "values"], list[str], False),
+        (list[typing.Annotated[int | str, "nested"]], list[int | str], True),
+    ],
+    ids=["left", "right", "wrong-item", "nested"],
+)
+def test_is_subtype_annotated(left, right, expected):
+    assert is_subtype(left, right) is expected
 
 
 def test_is_subtype_protocol():
