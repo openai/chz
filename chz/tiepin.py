@@ -550,6 +550,15 @@ class _SignatureOf:
         if isinstance(self.ret, str):
             self.ret = eval_in_context(self.ret, self.fn)
 
+        # For ordinary constructors, inspect.signature exposes __init__'s return.
+        if (
+            self.ret is None
+            and isinstance(fn, type)
+            and type(fn).__call__ is type.__call__
+            and fn.__new__ is object.__new__
+        ):
+            self.ret = fn
+
 
 def is_subtype(left: TypeForm, right: TypeForm) -> bool:
     left_origin = getattr(left, "__origin__", left)
@@ -712,7 +721,6 @@ def is_subtype(left: TypeForm, right: TypeForm) -> bool:
                 return False
 
         if right.ret is not empty and left.ret is not empty:
-            # TODO: handle Cls.__init__ like below
             if not is_subtype(left.ret, right.ret):
                 return False
 

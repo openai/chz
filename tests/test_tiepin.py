@@ -643,6 +643,52 @@ def test_is_subtype_instance_protocol_chz_callable():
     assert not is_subtype_instance(Good, P)
 
 
+@pytest.mark.parametrize("returns_instance", [True, False])
+def test_callback_protocol_with_annotated_constructor(returns_instance):
+    import chz
+
+    class Product:
+        def __init__(self, count: int) -> None:
+            raise AssertionError("Validation must not construct the product")
+
+    class BuildsProduct(typing.Protocol):
+        def __call__(self, count: int) -> Product: ...
+
+    class ReturnsNone(typing.Protocol):
+        def __call__(self, count: int) -> None: ...
+
+    if returns_instance:
+        @chz.chz(typecheck=True)
+        class ProductConfig:
+            factory: BuildsProduct
+
+        assert ProductConfig(factory=Product).factory is Product
+    else:
+        @chz.chz(typecheck=True)
+        class NoneConfig:
+            factory: ReturnsNone
+
+        with pytest.raises(TypeError, match="Expected X_factory"):
+            NoneConfig(factory=Product)  # type: ignore[arg-type]
+
+
+def test_callback_protocol_preserves_explicit_callable_return():
+    class ReturnsNone(typing.Protocol):
+        def __call__(self, count: int) -> None: ...
+
+    class Meta(type):
+        def __call__(cls, count: int) -> None:
+            return None
+
+    class ExplicitReturn(metaclass=Meta): ...
+
+    def build(count: int) -> None:
+        return None
+
+    assert is_subtype_instance(ExplicitReturn, ReturnsNone)
+    assert is_subtype_instance(build, ReturnsNone)
+
+
 def test_is_subtype_instance_protocol_attr():
     class A: ...
 
