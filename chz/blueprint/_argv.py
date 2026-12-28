@@ -48,8 +48,11 @@ def beta_argv_arg_to_string(key: str, value: Any) -> list[str]:
         return [f"{key}={repr(value)}"]
     if isinstance(value, (list, tuple)):
         if all(isinstance(e, str) for e in value):
-            if not any("," in e for e in value):
-                return [f"{key}={','.join(value)}"]
+            joined = ",".join(value)
+            # A bare empty value means an empty sequence. Bracket prefixes start literals.
+            ambiguous = (len(value) == 1 and not joined) or joined.startswith(("[", "("))
+            if not ambiguous and not any("," in e for e in value):
+                return [f"{key}={joined}"]
             args_list = []
             for i, e in enumerate(value):
                 args_list.extend(beta_argv_arg_to_string(f"{key}.{i}", e))
