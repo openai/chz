@@ -12,7 +12,7 @@ import typing
 from dataclasses import dataclass
 from typing import Any, Callable, Final, Generic, Mapping, Protocol
 
-from typing_extensions import TypeVar
+from typing_extensions import ReadOnly, TypeVar
 
 import chz
 from chz.blueprint._argmap import ArgumentMap, Layer, _FoundArgument, join_arg_path
@@ -530,6 +530,10 @@ class _Default:
         return _Default(value=sigparam.default, factory=MISSING)
 
 
+# A missing optional key is omitted, even when referenced as its own default.
+_OMIT_TYPED_DICT_KEY = _Default(value=typing.NotRequired, factory=MISSING)
+
+
 @dataclass(frozen=True, kw_only=True)
 class _Param:
     name: str
@@ -704,8 +708,23 @@ def _collect_params_from_typed_dict(
     obj_origin = getattr(obj, "__origin__", obj)
     params = []
     variadic_types = []
-    for key, annotation in typing.get_type_hints(obj_origin).items():
+    for key, hint in typing.get_type_hints(obj_origin, include_extras=True).items():
+        # The TypedDict key sets may miss qualifiers in postponed annotations.
         required = key in obj_origin.__required_keys__
+        annotation = hint
+        while (origin := typing.get_origin(annotation)) in (
+            typing.Annotated,
+            ReadOnly,
+            typing.Required,
+            typing.NotRequired,
+        ):
+            if origin is typing.Required:
+                required = True
+            elif origin is typing.NotRequired:
+                required = False
+            annotation = typing.get_args(annotation)[0]
+        # Strip nested metadata without evaluating the hints twice.
+        annotation = typing._strip_annotations(annotation)  # type: ignore[attr-defined]
 
         params.append(
             _Param(
@@ -715,7 +734,7 @@ def _collect_params_from_typed_dict(
                 # Mark the default as NotRequired to improve --help output
                 # We don't actually use the default values in Blueprint since we let
                 # instantiation handle insertion of default values
-                default=(None if required else _Default(value=typing.NotRequired, factory=MISSING)),
+                default=None if required else _OMIT_TYPED_DICT_KEY,
                 doc="",
                 blueprint_cast=None,
                 metadata={},
@@ -800,19 +819,10 @@ def _collect_params_from_callable(
                     return ConstructionIssue(
                         f"Cannot collect parameters from {obj.__name__}, expected Unpack[TypedDict], not {param_annot}"
                     )
-                for key, annotation in typing.get_type_hints(param_annot.__args__[0]).items():
-                    # TODO: handle total=False and PEP 655
-                    params.append(
-                        _Param(
-                            name=key,
-                            type=annotation,
-                            meta_factory=chz.factories.standard(annotation=annotation),
-                            default=None,
-                            doc="",
-                            blueprint_cast=None,
-                            metadata={},
-                        )
-                    )
+                unpacked_params, _, _ = _collect_params_from_typed_dict(
+                    param_annot.__args__[0], obj_path, arg_map
+                )
+                params.extend(unpacked_params)
             else:
                 if elements is None:
                     elements = _get_variadic_elements(obj_path, arg_map)
@@ -1164,7 +1174,11 @@ def _construct_param(
             )
             if isinstance(value_mapping, ConstructionIssue):
                 return value_mapping
-            if value_mapping is None and param.default is not None:
+            if (
+                value_mapping is None
+                and param.default is not None
+                and param.default is not _OMIT_TYPED_DICT_KEY
+            ):
                 # See test_blueprint_reference_wildcard_default
                 # TODO: this is the only place we instantiate a default
                 default = param.default.instantiate()
@@ -1218,7 +1232,11 @@ def _construct_param(
             )
             if isinstance(value_mapping, ConstructionIssue):
                 return value_mapping
-            if value_mapping is None and param.default is not None:
+            if (
+                value_mapping is None
+                and param.default is not None
+                and param.default is not _OMIT_TYPED_DICT_KEY
+            ):
                 # See test_blueprint_reference_wildcard_default
                 # TODO: this is the only place we instantiate a default
                 default = param.default.instantiate()
