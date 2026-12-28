@@ -552,6 +552,11 @@ class _SignatureOf:
 
 
 def is_subtype(left: TypeForm, right: TypeForm) -> bool:
+    if typing.get_origin(left) is typing.Annotated:
+        left = typing.get_args(left)[0]
+    if typing.get_origin(right) is typing.Annotated:
+        right = typing.get_args(right)[0]
+
     left_origin = getattr(left, "__origin__", left)
     left_args = getattr(left, "__args__", ())
     right_origin = getattr(right, "__origin__", right)
@@ -806,6 +811,9 @@ def is_subtype(left: TypeForm, right: TypeForm) -> bool:
 
 
 def is_subtype_instance(inst: typing.Any, typ: TypeForm) -> bool:
+    if typing.get_origin(typ) is typing.Annotated:
+        typ = typing.get_args(typ)[0]
+
     if typ is typing.Any or typ is typing_extensions.Any:
         return True
 
@@ -1002,7 +1010,6 @@ def is_subtype_instance(inst: typing.Any, typ: TypeForm) -> bool:
     # TODO: overloads
     # TODO: paramspec / concatenate
     # TODO: typeguard
-    # TODO: annotated
     # TODO: self
     # TODO: pep 692 unpack
     # TODO: typevartuple??
