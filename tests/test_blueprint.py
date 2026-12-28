@@ -537,6 +537,40 @@ Arguments:
     )
 
 
+def test_help_color_without_parameter_docs():
+    calls = []
+
+    def build_config(count: int, label: str = "offline"):
+        """Synthetic configuration target."""
+        calls.append((count, label))
+        return {"count": count, "label": label}
+
+    values = {"count": 7}
+    before = values.copy()
+    blueprint = chz.Blueprint(build_config).apply(values, layer_name="synthetic settings")
+    escape_codes = ("\033[1m", "\033[90m", "\033[94m", "\033[0m")
+    outputs = []
+    for _ in range(2):
+        plain = blueprint.get_help(color=False)
+        colored = blueprint.get_help(color=True)
+        assert all(code in colored for code in escape_codes)
+        stripped = colored
+        for code in escape_codes:
+            stripped = stripped.replace(code, "")
+        assert stripped == plain
+        assert "\033" not in plain
+        assert all(line == line.rstrip() for line in stripped.splitlines())
+        assert plain.split("Arguments:\n", 1)[1].splitlines() == [
+            "  count  int  7 (from synthetic settings)",
+            "  label  str  'offline' (default)",
+        ]
+        assert list(values) == list(before)
+        assert all(values[key] is value for key, value in before.items())
+        assert calls == []
+        outputs.append((plain, colored))
+    assert outputs[0] == outputs[1]
+
+
 def test_logical_name_blueprint():
     @chz.chz
     class X:

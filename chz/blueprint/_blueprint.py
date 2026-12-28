@@ -473,7 +473,7 @@ class Blueprint(Generic[_T_cov_def]):
 
             raw_string = doc
             add("  ")
-            if color:
+            if color and raw_string:
                 add(f"\033[90m{raw_string}\033[0m")
             else:
                 add(raw_string)
