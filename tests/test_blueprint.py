@@ -1,6 +1,7 @@
 import typing
 
 import pytest
+from typing_extensions import ReadOnly
 
 import chz
 from chz.blueprint import (
@@ -622,6 +623,45 @@ def test_blueprint_unpack_kwargs_all_optional():
         return kwargs
 
     assert chz.Blueprint(build).make() == {}
+
+
+@pytest.mark.parametrize("argument", ["count@=count", "...count@=count"])
+@pytest.mark.parametrize("via_unpack", [True, False], ids=["unpack", "typed-dict"])
+def test_blueprint_optional_typed_dict_self_reference(argument, via_unpack):
+    class Args(typing.TypedDict, total=False):
+        count: int
+
+    def build(**kwargs: typing.Unpack[Args]) -> Args:
+        return kwargs
+
+    target = build if via_unpack else Args
+    assert chz.Blueprint(target).apply_from_argv([argument]).make() == {}
+
+
+def test_blueprint_self_reference_preserves_explicit_not_required_default():
+    def build(count: object = typing.NotRequired) -> object:
+        return count
+
+    assert chz.Blueprint(build).apply_from_argv(["count@=count"]).make() is typing.NotRequired
+
+
+@pytest.mark.parametrize(
+    "qualifier",
+    ["ReadOnly[typing.Required[int]]", "typing.Required[ReadOnly[int]]"],
+    ids=["read-only-outer", "required-outer"],
+)
+@pytest.mark.parametrize("via_unpack", [True, False], ids=["unpack", "typed-dict"])
+def test_blueprint_postponed_read_only_required_key(qualifier, via_unpack):
+    class Args(typing.TypedDict, total=False):
+        count: qualifier
+
+    def build(**kwargs: typing.Unpack[Args]) -> Args:
+        return kwargs
+
+    target = build if via_unpack else Args
+    with pytest.raises(MissingBlueprintArg, match=r"parameter\(s\): count$"):
+        chz.Blueprint(target).make()
+    assert chz.Blueprint(target).apply_from_argv(["count=3"]).make() == {"count": 3}
 
 
 def test_blueprint_castable_but_subpaths():
