@@ -38,6 +38,54 @@ def test_beta_argv_arg_to_string():
     assert beta_blueprint_to_argv(blueprint) == ["a.b.c.d=1", "a.b.e=2", "a.f=3"]
 
 
+@pytest.mark.parametrize(
+    "items, expected_argv",
+    [
+        ([], ["items="]),
+        ([""], ["items.0="]),
+        (["[]"], ["items.0=[]"]),
+        (["[draft]", "final"], ["items.0=[draft]", "items.1=final"]),
+        (["(draft)", "final"], ["items.0=(draft)", "items.1=final"]),
+        (["", "final"], ["items=,final"]),
+        (["draft,final"], ["items.0=draft,final"]),
+        (["draft", "final"], ["items=draft,final"]),
+    ],
+    ids=[
+        "empty-list",
+        "one-empty-string",
+        "literal-looking-string",
+        "square-bracket-prefix",
+        "parenthesis-prefix",
+        "leading-empty-string",
+        "embedded-comma",
+        "plain-strings",
+    ],
+)
+def test_beta_blueprint_argv_roundtrips_string_lists(items, expected_argv):
+    def build(items: list[str]) -> list[str]:
+        return items
+
+    argv = beta_blueprint_to_argv(Blueprint(build).apply({"items": items}))
+
+    assert Blueprint(build).apply_from_argv(argv).make() == items
+    assert argv == expected_argv
+
+
+@pytest.mark.parametrize(
+    "items, expected_argv",
+    [((), ["items="]), (("",), ["items.0="]), (("draft", "final"), ["items=draft,final"])],
+    ids=["empty-tuple", "one-empty-string", "plain-strings"],
+)
+def test_beta_blueprint_argv_roundtrips_string_tuples(items, expected_argv):
+    def build(items: tuple[str, ...]) -> tuple[str, ...]:
+        return items
+
+    argv = beta_blueprint_to_argv(Blueprint(build).apply({"items": items}))
+
+    assert Blueprint(build).apply_from_argv(argv).make() == items
+    assert argv == expected_argv
+
+
 def test_wildcard_key_to_regex():
     assert wildcard_key_to_regex("a.b.c").pattern == r"a\.b\.c"
     assert wildcard_key_to_regex("a...c").pattern == r"a\.(.*\.)?c"
