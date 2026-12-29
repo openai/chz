@@ -10,6 +10,20 @@ import pytest
 import chz
 
 
+@pytest.mark.parametrize(
+    "annotation",
+    [typing.ClassVar, "ClassVar", "typing.ClassVar", "ClassVar[int]", "typing.ClassVar[int]"],
+)
+def test_classvar_is_not_a_field(annotation):
+    @chz.chz
+    class Config:
+        __annotations__ = {"shared": annotation, "value": int}
+        shared = 42
+
+    assert set(chz.chz_fields(Config)) == {"value"}
+    assert Config(value=1).shared == 42
+
+
 def test_basic():
     @chz.chz
     class X:
