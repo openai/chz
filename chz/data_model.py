@@ -312,6 +312,8 @@ def __chz_pretty__(self, colored: bool = True) -> str:
 def _is_classvar_annotation(annot: str | Any) -> bool:
     if isinstance(annot, str):
         # TODO: use better dataclass logic?
+        if annot in ("typing.ClassVar", "ClassVar"):
+            return True
         return annot.startswith(("typing.ClassVar[", "ClassVar["))
     return annot is typing.ClassVar or (
         type(annot) is typing._GenericAlias  # type: ignore[attr-defined]
