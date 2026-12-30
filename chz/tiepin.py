@@ -196,10 +196,11 @@ def _module_from_name(name: str) -> types.ModuleType:
 
 
 def _module_getattr(mod: types.ModuleType, attr: str) -> typing.Any:
+    value: typing.Any = mod
     try:
         for a in attr.split("."):
-            mod = getattr(mod, a)
-        return mod
+            value = getattr(value, a)
+        return value
     except AttributeError:
         raise CastError(f"No attribute named {attr!r} in module {mod.__name__}") from None
 

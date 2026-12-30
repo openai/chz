@@ -1099,6 +1099,12 @@ def test_try_cast_callable():
     ):
         _simplistic_try_cast("does_not_exist:penguin", typing.Callable[[int], int])
 
+    with pytest.raises(
+        CastError,
+        match=r"Could not cast 'sys:version_info.missing'.*No attribute named 'version_info.missing' in module sys",
+    ):
+        _simplistic_try_cast("sys:version_info.missing", typing.Callable[[], int])
+
 
 def test_try_cast_tuple_unpack():
     # fmt: off
