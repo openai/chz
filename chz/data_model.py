@@ -701,7 +701,9 @@ def beta_to_blueprint_values(obj, skip_defaults: bool = False) -> Any:
 
         elif (
             isinstance(obj, dict)
-            and all(isinstance(k, str) for k in obj.keys())
+            # Dots delimit blueprint paths, and an empty string cannot form
+            # a path component. Keep such dictionaries as literal values.
+            and all(isinstance(k, str) and k and "." not in k for k in obj.keys())
             and any(is_chz(v) for v in obj.values())
         ):
             for k, v in obj.items():
