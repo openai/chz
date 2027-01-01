@@ -1329,3 +1329,60 @@ def test_int_dict_keys():
     )
     assert a.int_keyed == {1: "one", 2: "two"}
     assert a.str_keyed == {"a": "ay", "b": "bee"}
+
+
+@pytest.mark.parametrize("key", ["a.b", "", ".leading", "trailing.", "a...b"])
+@pytest.mark.parametrize("skip_defaults", [False, True])
+def test_blueprint_values_literal_mapping_keys(key, skip_defaults):
+    @chz.chz
+    class Child:
+        value: int
+        count: int = 2
+
+    @chz.chz
+    class Root:
+        children: dict[str, Child]
+
+    obj = Root(children={"plain": Child(value=3), key: Child(value=4)})
+    values = chz.beta_to_blueprint_values(obj, skip_defaults=skip_defaults)
+    assert chz.Blueprint(Root).apply(values).make() == obj
+    assert values == {"children": obj.children}
+
+
+def test_blueprint_values_regular_mapping_keys_stay_flattened():
+    @chz.chz
+    class Child:
+        value: int
+
+    @chz.chz
+    class Root:
+        children: dict[str, Child]
+
+    obj = Root(children={"a-b": Child(value=3), "0": Child(value=4)})
+    values = chz.beta_to_blueprint_values(obj)
+    assert values == {
+        "children.a-b": Child,
+        "children.a-b.value": 3,
+        "children.0": Child,
+        "children.0.value": 4,
+    }
+    assert chz.Blueprint(Root).apply(values).make() == obj
+
+
+def test_blueprint_values_literal_mapping_inside_list():
+    @chz.chz
+    class Child:
+        value: int
+
+    @chz.chz
+    class Group:
+        items: dict[str, Child]
+
+    @chz.chz
+    class Root:
+        groups: list[Group]
+
+    obj = Root(groups=[Group(items={"version.1": Child(value=7)})])
+    values = chz.beta_to_blueprint_values(obj)
+    assert chz.Blueprint(Root).apply(values).make() == obj
+    assert values == {"groups.0": Group, "groups.0.items": obj.groups[0].items}
